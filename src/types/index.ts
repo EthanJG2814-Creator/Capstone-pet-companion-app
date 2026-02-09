@@ -17,7 +17,9 @@ export interface Tamagotchi {
   avatar: string; // emoji string
   created_at: string; // ISO timestamp string
   last_interaction_time: string; // ISO timestamp string
-  total_interactions_this_week: number;
+  total_interactions_this_week: number; // streak (no cap)
+  total_points?: number; // cumulative points for levels 1-10 (0 = not yet migrated)
+  medication_streak?: number; // consecutive days with dose logged; resets when streak breaks
   is_alive: boolean;
 }
 
@@ -114,11 +116,11 @@ export type ScheduleStackParamList = {
 
 export type MedicationStackParamList = {
   MedicationsHome: undefined;
-  MedicationDetails: { medication: Medication };
-  MedicationReview: { imageUri?: string; rawOcrText?: string; parsedData?: ParsedMedicationData; editMode?: boolean; existingMedication?: Medication };
-  MedicationSchedule: { medication: Medication; editMode?: boolean };
-  MedicationConfirmation: { medicationId: string; scheduledTime: Date };
-  LinkRFID: { medication: Medication };
+  MedicationDetails: { medicationId: string };
+  MedicationReview: { imageUri?: string; rawOcrText?: string; parsedData?: ParsedMedicationData; editMode?: boolean; existingMedicationId?: string };
+  MedicationSchedule: { medicationId: string; editMode?: boolean };
+  MedicationConfirmation: { medicationId: string; scheduledTime: string };
+  LinkRFID: { medicationId: string };
   MedicationLabelCapture: undefined;
 };
 

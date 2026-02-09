@@ -11,6 +11,7 @@ import { useLeaderboard } from '../hooks/useLeaderboard';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { LeaderboardEntry } from '../types';
 import { COLORS } from '../utils/constants';
+import { getLevel } from '../utils/levels';
 
 const LeaderboardItem: React.FC<{ entry: LeaderboardEntry; isDark: boolean }> = ({
   entry,
@@ -35,11 +36,11 @@ const LeaderboardItem: React.FC<{ entry: LeaderboardEntry; isDark: boolean }> = 
         </Text>
       </View>
       <View style={styles.statsContainer}>
-        <Text style={[styles.interactions, isDark && styles.interactionsDark]}>
-          {entry.tamagotchi.total_interactions_this_week}
+        <Text style={[styles.statValue, isDark && styles.statValueDark]}>
+          ⭐ Level {getLevel(entry.tamagotchi.total_points ?? 0)}
         </Text>
-        <Text style={[styles.interactionsLabel, isDark && styles.interactionsLabelDark]}>
-          interactions
+        <Text style={[styles.statLabel, isDark && styles.statLabelDark]}>
+          🔥 {entry.tamagotchi.medication_streak ?? 0} day streak
         </Text>
       </View>
     </View>
@@ -62,7 +63,7 @@ export const LeaderboardScreen: React.FC = () => {
             Leaderboard
           </Text>
           <Text style={[styles.subtitle, isDark && styles.subtitleDark]}>
-            Top {entries.length} Tamagotchis this week
+            Top by level & streak
           </Text>
         </View>
 
@@ -204,20 +205,20 @@ const styles = StyleSheet.create({
   statsContainer: {
     alignItems: 'flex-end',
   },
-  interactions: {
-    fontSize: 18,
+  statValue: {
+    fontSize: 16,
     fontWeight: 'bold',
     color: COLORS.primary,
   },
-  interactionsDark: {
+  statValueDark: {
     color: COLORS.primaryLight,
   },
-  interactionsLabel: {
+  statLabel: {
     fontSize: 12,
     color: COLORS.textSecondary,
     marginTop: 2,
   },
-  interactionsLabelDark: {
+  statLabelDark: {
     color: COLORS.textSecondaryDark,
   },
   emptyContainer: {

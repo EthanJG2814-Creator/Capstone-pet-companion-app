@@ -1,11 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { View, Text, StyleSheet, Alert } from 'react-native';
 import { StackScreenProps } from '@react-navigation/stack';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useMedications } from '../../contexts/MedicationsContext';
+import { useTamagotchiContext } from '../../contexts/TamagotchiContext';
+import { useDoseCelebration } from '../../contexts/DoseCelebrationContext';
 import { SchedulingService } from '../../services/SchedulingService';
+import { validateDose } from '../../utils/doseValidation';
 import { Button } from '../../components/Button';
-import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { COLORS } from '../../utils/constants';
 import type { MedicationStackParamList } from '../../types';
 
@@ -13,18 +15,36 @@ type Props = StackScreenProps<MedicationStackParamList, 'MedicationConfirmation'
 
 export const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) => {
   const { medicationId, scheduledTime } = route.params;
-  const { medications } = useMedications();
+  const { medications, doseLogs, logDose } = useMedications();
+  const { addPointsForDose, applyDosePenalty } = useTamagotchiContext();
+  const { showDoseCelebration, showDosePenalty } = useDoseCelebration();
   const [confirming, setConfirming] = useState(false);
 
   const medication = medications.find((m) => m.id === medicationId);
-  const scheduled = scheduledTime instanceof Date ? scheduledTime : new Date(scheduledTime);
+  const scheduled = typeof scheduledTime === 'string' ? new Date(scheduledTime) : new Date(scheduledTime);
 
   const handleConfirm = async () => {
     setConfirming(true);
     try {
-      // In a full app you would log to adherence/backend here
-      Alert.alert('Dose logged', 'Medication taken recorded.');
+      const medication = medications.find((m) => m.id === medicationId);
+      if (!medication) {
+        Alert.alert('Error', 'Medication not found.');
+        return;
+      }
+      const validation = validateDose(medication, doseLogs, new Date());
+      if (!validation.valid) {
+        await logDose(medicationId, scheduled, { penalized: true });
+        await applyDosePenalty();
+        showDosePenalty(validation.reason === 'not_scheduled' ? 'not_scheduled' : 'overdose');
+        navigation.goBack();
+        return;
+      }
+      await logDose(medicationId, scheduled);
+      const pointsEarned = await addPointsForDose(1);
+      showDoseCelebration(pointsEarned);
       navigation.goBack();
+    } catch (err: any) {
+      Alert.alert('Error', err?.message ?? 'Failed to log dose. Please try again.');
     } finally {
       setConfirming(false);
     }

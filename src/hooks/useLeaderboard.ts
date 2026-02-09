@@ -17,12 +17,13 @@ export const useLeaderboard = () => {
     try {
       setError(null);
 
-      // Fetch top tamagotchis ordered by interactions this week
+      // Fetch top tamagotchis ordered by level (total_points) then medication streak
       const { data: tamagotchis, error: tamagotchiError } = await supabase
         .from('tamagotchis')
         .select('*')
         .eq('is_alive', true)
-        .order('total_interactions_this_week', { ascending: false })
+        .order('total_points', { ascending: false, nullsFirst: false })
+        .order('medication_streak', { ascending: false, nullsFirst: false })
         .limit(LEADERBOARD_LIMIT);
 
       if (tamagotchiError) {

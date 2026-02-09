@@ -23,7 +23,7 @@ export const MedicationsHomeScreen: React.FC<ScreenProps> = ({ navigation }) => 
   );
 
   const openDetails = (medication: import('../../types').Medication) => {
-    navigation.navigate('MedicationDetails', { medication });
+    navigation.navigate('MedicationDetails', { medicationId: medication.id });
   };
 
   const openScanLabel = () => {
@@ -33,7 +33,6 @@ export const MedicationsHomeScreen: React.FC<ScreenProps> = ({ navigation }) => 
   const openAddManually = () => {
     navigation.navigate('MedicationReview', {
       editMode: false,
-      existingMedication: undefined,
     });
   };
 

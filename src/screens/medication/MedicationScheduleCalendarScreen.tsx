@@ -23,10 +23,14 @@ import {
   endOfWeek,
 } from 'date-fns';
 import { useMedications } from '../../contexts/MedicationsContext';
-import { SchedulingService } from '../../services/SchedulingService';
+import { SchedulingService, parseFrequencyToTimesPerDay } from '../../services/SchedulingService';
+import type { DoseLog } from '../../services/medicationStorage';
 import { useTheme } from '../../contexts/ThemeContext';
 import { COLORS } from '../../utils/constants';
+import { getDatesWithDoses, getDatesWithPenalties } from '../../utils/doseStreak';
 import type { Medication } from '../../types';
+
+const FIRE_ORANGE = '#f97316';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const CELL_SIZE = Math.floor((Dimensions.get('window').width - 32 - 24) / 7); // padding and gaps
@@ -41,44 +45,66 @@ function getCalendarDays(month: Date): Date[] {
  * Returns medications and their times for a given day.
  * A medication appears when:
  * 1. The date is a scheduled day for its frequency (occursOnDate), and
- * 2. It has at least one reminder time saved.
- * If it has no reminder time, it does not appear until the user sets at least one time on the Set reminders screen.
+ * 2. It has at least one reminder time saved (or we use frequency for expected count).
  * PRN is excluded from the schedule.
  */
-function getMedicationsForDay(medications: Medication[], day: Date): Array<{ medication: Medication; time: Date }> {
-  const result: Array<{ medication: Medication; time: Date }> = [];
+/** Per-med summary for a day: expected doses from frequency, times to show */
+function getDayMedSummaries(
+  medications: Medication[],
+  doseLogs: DoseLog[],
+  day: Date
+): Array<{ medication: Medication; times: Date[]; expectedCount: number; takenCount: number }> {
+  const result: Array<{ medication: Medication; times: Date[]; expectedCount: number; takenCount: number }> = [];
   medications.forEach((m) => {
-    if (!Array.isArray(m.reminderTimes) || m.reminderTimes.length === 0) return;
     if (!SchedulingService.occursOnDate(m, day)) return;
+    const expectedCount = Math.min(Math.max(parseFrequencyToTimesPerDay(m.frequency), 1), 6);
     const times = SchedulingService.getTimesForDay(m, day);
-    times.forEach((time) => result.push({ medication: m, time }));
+    const displayTimes = times.length > 0 ? times : Array.from({ length: expectedCount }, () => {
+      const d = new Date(day);
+      d.setHours(9, 0, 0, 0);
+      return d;
+    });
+    const takenCount = getTakenCountForMedOnDate(doseLogs, m.id, day);
+    result.push({ medication: m, times: displayTimes, expectedCount, takenCount });
   });
-  result.sort((a, b) => a.time.getTime() - b.time.getTime());
   return result;
+}
+
+function getTakenCountForMedOnDate(doseLogs: DoseLog[], medicationId: string, day: Date): number {
+  const dayNorm = new Date(day);
+  dayNorm.setHours(0, 0, 0, 0);
+  return doseLogs.filter(
+    (log) =>
+      log.medicationId === medicationId &&
+      isSameDay(new Date(log.loggedAt), dayNorm) &&
+      !log.penalized
+  ).length;
+}
+
+function toDateKey(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 export const MedicationScheduleCalendarScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const { isDark } = useTheme();
-  const { medications, refreshMedications } = useMedications();
+  const { medications, doseLogs, refreshMedications, refreshDoseLogs } = useMedications();
+  const datesWithDoses = useMemo(() => getDatesWithDoses(doseLogs), [doseLogs]);
+  const datesWithPenalties = useMemo(() => getDatesWithPenalties(doseLogs), [doseLogs]);
   const [month, setMonth] = useState(() => new Date());
   const [selectedDate, setSelectedDate] = useState(() => new Date());
 
   useFocusEffect(
     useCallback(() => {
       refreshMedications();
-    }, [refreshMedications])
-  );
-
-  const medsWithTimes = useMemo(
-    () => medications.filter((m) => Array.isArray(m.reminderTimes) && m.reminderTimes.length > 0),
-    [medications]
+      refreshDoseLogs();
+    }, [refreshMedications, refreshDoseLogs])
   );
 
   const calendarDays = useMemo(() => getCalendarDays(month), [month]);
-  const dayMeds = useMemo(
-    () => getMedicationsForDay(medsWithTimes, selectedDate),
-    [medsWithTimes, selectedDate]
+  const dayMedSummaries = useMemo(
+    () => getDayMedSummaries(medications, doseLogs, selectedDate),
+    [medications, doseLogs, selectedDate]
   );
 
   const goPrevMonth = () => setMonth((m) => subMonths(m, 1));
@@ -88,7 +114,7 @@ export const MedicationScheduleCalendarScreen: React.FC = () => {
   const openMedicationDetails = (medication: Medication) => {
     navigation.getParent()?.navigate('Medications', {
       screen: 'MedicationDetails',
-      params: { medication },
+      params: { medicationId: medication.id },
     });
   };
 
@@ -100,11 +126,16 @@ export const MedicationScheduleCalendarScreen: React.FC = () => {
   const slotStyle = [styles.slot, isDark && styles.slotDark];
   const timeStyle = [styles.time, isDark && styles.timeDark];
   const medNameStyle = [styles.medName, isDark && styles.medNameDark];
+  const hasDoseLogged = (date: Date) => datesWithDoses.has(toDateKey(date));
+  const hasPenalizedDose = (date: Date) => datesWithPenalties.has(toDateKey(date));
+
   const dateCellStyle = (date: Date) => [
     styles.dateCell,
     isDark && styles.dateCellDark,
     !isSameMonth(date, month) && styles.dateCellOtherMonth,
     isSameDay(date, selectedDate) && (isDark ? styles.dateCellSelectedDark : styles.dateCellSelected),
+    hasDoseLogged(date) && !isSameDay(date, selectedDate) && styles.dateCellStreak,
+    hasPenalizedDose(date) && !isSameDay(date, selectedDate) && styles.dateCellPenalty,
   ];
   const dateNumStyle = (date: Date) => [
     styles.dateNum,
@@ -160,6 +191,11 @@ export const MedicationScheduleCalendarScreen: React.FC = () => {
             activeOpacity={0.7}
           >
             <Text style={dateNumStyle(date)}>{format(date, 'd')}</Text>
+            {hasPenalizedDose(date) ? (
+              <Text style={styles.sadEmoji}>😢</Text>
+            ) : hasDoseLogged(date) ? (
+              <Text style={styles.fireEmoji}>🔥</Text>
+            ) : null}
           </TouchableOpacity>
         ))}
       </View>
@@ -168,7 +204,7 @@ export const MedicationScheduleCalendarScreen: React.FC = () => {
       <Text style={[styles.sectionTitle, isDark && styles.sectionTitleDark]}>
         {format(selectedDate, 'EEEE, MMM d')}
       </Text>
-      {dayMeds.length === 0 ? (
+      {dayMedSummaries.length === 0 ? (
         <View style={styles.empty}>
           <MaterialIcons name="schedule" size={48} color={COLORS.textSecondary} />
           <Text style={emptyStyle}>No medications scheduled</Text>
@@ -176,20 +212,25 @@ export const MedicationScheduleCalendarScreen: React.FC = () => {
         </View>
       ) : (
         <View style={styles.slots}>
-          {dayMeds.map(({ medication, time }) => (
+          {dayMedSummaries.map(({ medication, times, expectedCount, takenCount }) => (
             <TouchableOpacity
-              key={`${medication.id}-${time.getTime()}`}
+              key={medication.id}
               style={slotStyle}
               onPress={() => openMedicationDetails(medication)}
               activeOpacity={0.7}
             >
-              <Text style={timeStyle}>
-                {SchedulingService.formatTime(time)}
-              </Text>
               <View style={styles.medList}>
                 <Text style={medNameStyle}>{medication.drugName}</Text>
                 {medication.dosage ? (
                   <Text style={[styles.dosage, isDark && styles.dosageDark]}>{medication.dosage}</Text>
+                ) : null}
+                <Text style={[styles.dosesCount, isDark && styles.dosesCountDark]}>
+                  {takenCount}/{expectedCount} doses taken
+                </Text>
+                {times.length > 0 ? (
+                  <Text style={[styles.timesList, isDark && styles.timesListDark]} numberOfLines={1}>
+                    {times.map((t) => SchedulingService.formatTime(t)).join(', ')}
+                  </Text>
                 ) : null}
               </View>
               <MaterialIcons name="chevron-right" size={22} color={COLORS.textSecondary} />
@@ -301,6 +342,24 @@ const styles = StyleSheet.create({
   dateCellSelectedDark: {
     backgroundColor: COLORS.primary,
   },
+  dateCellStreak: {
+    backgroundColor: FIRE_ORANGE + '30',
+    borderWidth: 1,
+    borderColor: FIRE_ORANGE,
+  },
+  dateCellPenalty: {
+    backgroundColor: 'rgba(239, 68, 68, 0.25)',
+    borderWidth: 1,
+    borderColor: '#ef4444',
+  },
+  fireEmoji: {
+    fontSize: 10,
+    marginTop: 2,
+  },
+  sadEmoji: {
+    fontSize: 10,
+    marginTop: 2,
+  },
   dateNum: {
     fontSize: 14,
     fontWeight: '600',
@@ -384,6 +443,23 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   dosageDark: {
+    color: COLORS.textSecondaryDark,
+  },
+  dosesCount: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: COLORS.primary,
+    marginTop: 4,
+  },
+  dosesCountDark: {
+    color: COLORS.primaryLight,
+  },
+  timesList: {
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    marginTop: 2,
+  },
+  timesListDark: {
     color: COLORS.textSecondaryDark,
   },
 });

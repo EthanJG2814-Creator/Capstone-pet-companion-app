@@ -28,9 +28,10 @@ function normalizeFrequency(value: string | undefined): string {
   return 'Once daily';
 }
 
-function getInitialValues(params: Props['route']['params']) {
+function getInitialValues(params: Props['route']['params'], medications: import('../../types').Medication[]) {
   const editMode = params?.editMode ?? false;
-  const existing = params?.existingMedication;
+  const existingId = params?.existingMedicationId;
+  const existing = existingId ? medications.find((m) => m.id === existingId) : undefined;
   const parsed = params?.parsedData;
   const raw = existing?.frequency ?? parsed?.frequency ?? 'Once daily';
   return {
@@ -44,8 +45,8 @@ function getInitialValues(params: Props['route']['params']) {
 
 export const MedicationReviewScreen: React.FC<Props> = ({ route, navigation }) => {
   const { isDark } = useTheme();
-  const initial = useMemo(() => getInitialValues(route.params), [route.params]);
-  const { addMedication, updateMedication } = useMedications();
+  const { medications, addMedication, updateMedication } = useMedications();
+  const initial = useMemo(() => getInitialValues(route.params, medications), [route.params, medications]);
   const [drugName, setDrugName] = useState(initial.drugName);
   const [dosage, setDosage] = useState(initial.dosage);
   const [frequency, setFrequency] = useState(initial.frequency);
@@ -53,7 +54,9 @@ export const MedicationReviewScreen: React.FC<Props> = ({ route, navigation }) =
   const [saving, setSaving] = useState(false);
   const imageUri = initial.imageUri;
   const editMode = initial.editMode;
-  const existingMedication = route.params?.existingMedication;
+  const existingMedication = route.params?.existingMedicationId
+    ? medications.find((m) => m.id === route.params!.existingMedicationId)
+    : undefined;
 
   const handleSave = async () => {
     if (!drugName.trim()) return;
@@ -69,10 +72,10 @@ export const MedicationReviewScreen: React.FC<Props> = ({ route, navigation }) =
       };
       if (editMode && existingMedication?.id) {
         await updateMedication({ ...existingMedication, ...base, id: existingMedication.id });
-        navigation.navigate('MedicationDetails', { medication: { ...existingMedication, ...base } as Medication });
+        navigation.navigate('MedicationDetails', { medicationId: existingMedication.id });
       } else {
         const created = await addMedication(base);
-        navigation.navigate('MedicationDetails', { medication: created });
+        navigation.navigate('MedicationDetails', { medicationId: created.id });
       }
     } catch (e) {
       console.error(e);

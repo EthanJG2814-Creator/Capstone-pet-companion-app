@@ -32,9 +32,19 @@ function toTimeOnly(date: Date): Date {
 }
 
 export const MedicationScheduleScreen: React.FC<Props> = ({ route, navigation }) => {
-  const { medication, editMode } = route.params;
+  const { medicationId, editMode } = route.params;
   const { isDark } = useAppTheme();
-  const { updateMedication, preferences } = useMedications();
+  const { medications, updateMedication, preferences } = useMedications();
+  const medication = medications.find((m) => m.id === medicationId);
+
+  if (!medication) {
+    return (
+      <View style={[styles.container, styles.center]}>
+        <Text style={styles.title}>Medication not found</Text>
+        <Button title="Go back" onPress={() => navigation.goBack()} />
+      </View>
+    );
+  }
   const [saving, setSaving] = useState(false);
 
   const prefs = preferences ?? SchedulingService.getDefaultPreferences();
@@ -45,13 +55,23 @@ export const MedicationScheduleScreen: React.FC<Props> = ({ route, navigation })
 
   const initialTimes = useMemo(() => {
     const existing = Array.isArray(medication.reminderTimes) ? medication.reminderTimes : [];
-    if (existing.length > 0) {
-      return existing.map((t) => (t instanceof Date ? t : new Date(t)));
-    }
+    const existingDates = existing.map((t) => (t instanceof Date ? t : new Date(t)));
     const suggested = SchedulingService.generateReminderSchedule(medication, prefs, timesPerDay);
+    if (existingDates.length >= timesPerDay) {
+      return existingDates;
+    }
+    if (suggested.length >= timesPerDay) {
+      const merged = [...existingDates];
+      for (let i = merged.length; i < timesPerDay && suggested[i]; i++) {
+        merged.push(suggested[i] instanceof Date ? suggested[i] : new Date(suggested[i]));
+      }
+      merged.sort((a, b) => a.getHours() * 60 + a.getMinutes() - (b.getHours() * 60 + b.getMinutes()));
+      return merged;
+    }
+    if (existingDates.length > 0) return existingDates;
     if (suggested.length > 0) return suggested;
     return [getDefaultFirstTime()];
-  }, []);
+  }, [medication.id, timesPerDay]);
 
   const [selectedTimes, setSelectedTimes] = useState<Date[]>(initialTimes);
   const [pickerIndex, setPickerIndex] = useState<number | null>(null);
@@ -113,7 +133,7 @@ export const MedicationScheduleScreen: React.FC<Props> = ({ route, navigation })
       }
       navigation.navigate('MedicationConfirmation', {
         medicationId: id,
-        scheduledTime: selectedTimes[0] ?? new Date(),
+        scheduledTime: (selectedTimes[0] ?? new Date()).toISOString(),
       });
     } catch (e) {
       console.error(e);
@@ -212,6 +232,7 @@ export const MedicationScheduleScreen: React.FC<Props> = ({ route, navigation })
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   containerDark: { backgroundColor: COLORS.backgroundDark },
+  center: { justifyContent: 'center', alignItems: 'center', padding: 20 },
   content: { padding: 16, paddingBottom: 32 },
   title: { fontSize: 20, fontWeight: '700', color: COLORS.text, marginBottom: 4 },
   titleDark: { color: COLORS.textDark },

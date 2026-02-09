@@ -10,18 +10,28 @@ import {
 } from 'react-native';
 import { useTheme } from '../contexts/ThemeContext';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useTamagotchiContext } from '../contexts/TamagotchiContext';
+import { useMedications } from '../contexts/MedicationsContext';
 import { ProgressBar } from '../components/ProgressBar';
+import { getStreakFromDoses } from '../utils/doseStreak';
 import { LoadingSpinner } from '../components/LoadingSpinner';
-import { AnimatedAvatar } from '../components/AnimatedAvatar';
+import { PetSprite } from '../components/PetSprite';
 import { COLORS } from '../utils/constants';
+import { getLevel, getProgressInLevel, MAX_LEVEL } from '../utils/levels';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 const AVATAR_SECTION_HEIGHT = SCREEN_HEIGHT * 0.6;
 
 export const HomeScreen: React.FC = () => {
   const { tamagotchi, loading, error } = useTamagotchiContext();
+  const { doseLogs, refreshDoseLogs } = useMedications();
+
+  useFocusEffect(
+    React.useCallback(() => {
+      refreshDoseLogs();
+    }, [refreshDoseLogs])
+  );
   const navigation = useNavigation<any>();
   const { isDark } = useTheme();
 
@@ -55,11 +65,16 @@ export const HomeScreen: React.FC = () => {
     );
   }
 
-  // Points: 0-100, resets at 100
-  const pointsValue = tamagotchi.health;
-  // Streak: 0-30 days, resets at 30
-  const streakDays = Math.min(30, tamagotchi.total_interactions_this_week);
-  const streakBarPercent = (streakDays / 30) * 100;
+  // Levels: 1-10 based on total_points
+  const totalPoints = tamagotchi.total_points ?? 0;
+  const level = getLevel(totalPoints);
+  const levelProgress = getProgressInLevel(totalPoints);
+  const levelBarPercent = levelProgress.required > 0
+    ? (levelProgress.current / levelProgress.required) * 100
+    : 100;
+  // Streak: from medication dose logs (consecutive days with at least one dose)
+  const streakDays = getStreakFromDoses(doseLogs);
+  const streakBarPercent = Math.min(100, (streakDays / 30) * 100);
 
   const statBarBgLight = {
     points: '#7B61FF',
@@ -112,12 +127,12 @@ export const HomeScreen: React.FC = () => {
 
         {/* Avatar section – 60% of screen */}
         <View style={[styles.avatarSection, isDark && styles.avatarSectionDark]}>
-          <AnimatedAvatar
-            avatar={tamagotchi.avatar}
-            name={tamagotchi.name}
-            actionTrigger={null}
-            isDark={isDark}
-          />
+          <View style={styles.petSpriteWrap}>
+            <PetSprite size={380} />
+          </View>
+          <Text style={[styles.petName, isDark && styles.petNameDark]} numberOfLines={1}>
+            {tamagotchi.name}
+          </Text>
         </View>
 
         {/* Points, Streak, Happiness – with colored backgrounds */}
@@ -126,8 +141,12 @@ export const HomeScreen: React.FC = () => {
             <Text style={styles.statIcon}>⭐</Text>
             <View style={styles.statBarWrapper}>
               <ProgressBar
-                value={pointsValue}
-                label={`Points: ${pointsValue}/100`}
+                value={levelBarPercent}
+                label={
+                  level >= MAX_LEVEL
+                    ? `Level ${level} (max) • ${totalPoints} pts`
+                    : `Level ${level}: ${levelProgress.current}/${levelProgress.required} pts`
+                }
                 color={statBarFill}
                 showPercentage={false}
                 trackColor={statBarTrack.points}
@@ -140,7 +159,7 @@ export const HomeScreen: React.FC = () => {
             <View style={styles.statBarWrapper}>
               <ProgressBar
                 value={streakBarPercent}
-                label={`Streak: ${streakDays}/30 Days`}
+                label={`Streak: ${streakDays} days`}
                 color={statBarFill}
                 showPercentage={false}
                 trackColor={statBarTrack.streak}
@@ -262,6 +281,23 @@ const styles = StyleSheet.create({
   },
   avatarSectionDark: {
     backgroundColor: '#4c1d95',
+  },
+  petSpriteWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  petName: {
+    fontSize: 26,
+    fontWeight: 'bold',
+    color: '#fff',
+    marginBottom: 16,
+    textAlign: 'center',
+    alignSelf: 'center',
+    width: '100%',
+  },
+  petNameDark: {
+    color: '#fff',
   },
   statsSection: {
     width: '100%',
