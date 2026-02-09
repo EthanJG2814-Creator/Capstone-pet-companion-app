@@ -3,6 +3,16 @@ import type { Medication, UserPreferences } from '../types';
 
 const MEDICATIONS_KEY = (userId: string) => `medications_${userId}`;
 const PREFERENCES_KEY = (userId: string) => `user_preferences_${userId}`;
+const DOSE_LOGS_KEY = (userId: string) => `dose_logs_${userId}`;
+
+export interface DoseLog {
+  id: string;
+  medicationId: string;
+  scheduledTime: string;
+  loggedAt: string;
+  /** When true, this dose was unscheduled or overdose - does not count toward streak */
+  penalized?: boolean;
+}
 
 function serializeMedication(m: Medication): object {
   return {
@@ -83,4 +93,41 @@ export async function getPreferences(userId: string): Promise<UserPreferences | 
 
 export async function savePreferences(userId: string, prefs: UserPreferences): Promise<void> {
   await AsyncStorage.setItem(PREFERENCES_KEY(userId), JSON.stringify(prefs));
+}
+
+export async function getDoseLogs(userId: string): Promise<DoseLog[]> {
+  try {
+    const data = await AsyncStorage.getItem(DOSE_LOGS_KEY(userId));
+    if (!data) return [];
+    const logs = JSON.parse(data);
+    return Array.isArray(logs) ? logs : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function logDose(
+  userId: string,
+  medicationId: string,
+  scheduledTime: Date,
+  options?: { penalized?: boolean }
+): Promise<DoseLog> {
+  const key = DOSE_LOGS_KEY(userId);
+  let logs: DoseLog[] = [];
+  try {
+    const data = await AsyncStorage.getItem(key);
+    if (data) logs = JSON.parse(data);
+  } catch {
+    logs = [];
+  }
+  const entry: DoseLog = {
+    id: `dose_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+    medicationId,
+    scheduledTime: scheduledTime.toISOString(),
+    loggedAt: new Date().toISOString(),
+    penalized: options?.penalized,
+  };
+  logs.push(entry);
+  await AsyncStorage.setItem(key, JSON.stringify(logs));
+  return entry;
 }

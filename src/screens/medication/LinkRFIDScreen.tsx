@@ -11,8 +11,18 @@ import type { MedicationStackParamList } from '../../types';
 type Props = StackScreenProps<MedicationStackParamList, 'LinkRFID'>;
 
 export const LinkRFIDScreen: React.FC<Props> = ({ route, navigation }) => {
-  const { medication } = route.params;
-  const { updateMedication } = useMedications();
+  const { medicationId } = route.params;
+  const { medications, updateMedication } = useMedications();
+  const medication = medications.find((m) => m.id === medicationId);
+
+  if (!medication) {
+    return (
+      <View style={styles.container}>
+        <Text style={styles.title}>Medication not found</Text>
+        <Button title="Go back" onPress={() => navigation.goBack()} />
+      </View>
+    );
+  }
   const [tagId, setTagId] = useState(medication.rfidTagId ?? '');
   const [saving, setSaving] = useState(false);
 

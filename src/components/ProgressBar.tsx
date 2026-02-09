@@ -47,6 +47,7 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
           styles.track,
           isDark && !trackColor && styles.trackDark,
           trackColor && { backgroundColor: trackColor },
+          styles.trackOutline,
         ]}
       >
         <View
@@ -90,6 +91,10 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.border,
     borderRadius: 6,
     overflow: 'hidden',
+  },
+  trackOutline: {
+    borderWidth: 2,
+    borderColor: '#000000',
   },
   trackDark: {
     backgroundColor: COLORS.borderDark,

@@ -1,15 +1,16 @@
 import type { Medication, UserPreferences } from '../types';
 import { setHours, setMinutes, addMinutes, format, startOfDay, differenceInDays, getDay } from 'date-fns';
 
-/** Parse frequency string to number of times per day (e.g. "once daily" -> 1) */
+/** Parse frequency string to number of times per day (e.g. "Once daily" -> 1, "Four times daily" -> 4). */
 export function parseFrequencyToTimesPerDay(frequency: string): number {
   const f = (frequency || '').toLowerCase();
-  if (f.includes('once') || f.includes('daily') || f.includes('1x')) return 1;
-  if (f.includes('twice') || f.includes('2x') || f.includes('bid')) return 2;
-  if (f.includes('three') || f.includes('3x') || f.includes('tid')) return 3;
   if (f.includes('four') || f.includes('4x') || f.includes('qid')) return 4;
+  if (f.includes('three') || f.includes('3x') || f.includes('tid')) return 3;
+  if (f.includes('twice') || f.includes('2x') || f.includes('bid')) return 2;
+  if (f.includes('once') || f.includes('1x')) return 1;
   const match = f.match(/(\d+)\s*times?/);
   if (match) return Math.min(parseInt(match[1], 10) || 1, 6);
+  if (f.includes('daily')) return 1;
   return 1;
 }
 

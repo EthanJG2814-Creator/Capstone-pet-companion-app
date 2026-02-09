@@ -4,14 +4,17 @@ import * as medicationStorage from '../services/medicationStorage';
 
 type MedicationsContextValue = {
   medications: Medication[];
+  doseLogs: medicationStorage.DoseLog[];
   preferences: UserPreferences | null;
   loading: boolean;
   refreshMedications: () => Promise<void>;
+  refreshDoseLogs: () => Promise<void>;
   addMedication: (med: Omit<Medication, 'id' | 'createdAt' | 'updatedAt'>) => Promise<Medication>;
   updateMedication: (med: Medication) => Promise<void>;
   deleteMedication: (id: string) => Promise<void>;
   setPreferences: (prefs: UserPreferences) => Promise<void>;
   loadPreferences: () => Promise<void>;
+  logDose: (medicationId: string, scheduledTime: Date, options?: { penalized?: boolean }) => Promise<medicationStorage.DoseLog>;
 };
 
 const MedicationsContext = createContext<MedicationsContextValue | null>(null);
@@ -24,8 +27,18 @@ export function MedicationsProvider({
   children: ReactNode;
 }) {
   const [medications, setMedications] = useState<Medication[]>([]);
+  const [doseLogs, setDoseLogs] = useState<medicationStorage.DoseLog[]>([]);
   const [preferences, setPrefsState] = useState<UserPreferences | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const refreshDoseLogs = useCallback(async () => {
+    if (!userId) {
+      setDoseLogs([]);
+      return;
+    }
+    const logs = await medicationStorage.getDoseLogs(userId);
+    setDoseLogs(logs);
+  }, [userId]);
 
   const refreshMedications = useCallback(async () => {
     if (!userId) {
@@ -47,8 +60,9 @@ export function MedicationsProvider({
 
   useEffect(() => {
     refreshMedications();
+    refreshDoseLogs();
     loadPreferences();
-  }, [refreshMedications, loadPreferences]);
+  }, [refreshMedications, refreshDoseLogs, loadPreferences]);
 
   const addMedication = useCallback(
     async (med: Omit<Medication, 'id' | 'createdAt' | 'updatedAt'>) => {
@@ -87,16 +101,29 @@ export function MedicationsProvider({
     [userId]
   );
 
+  const logDose = useCallback(
+    async (medicationId: string, scheduledTime: Date, options?: { penalized?: boolean }) => {
+      if (!userId) throw new Error('Not logged in');
+      const result = await medicationStorage.logDose(userId, medicationId, scheduledTime, options);
+      await refreshDoseLogs();
+      return result;
+    },
+    [userId, refreshDoseLogs]
+  );
+
   const value: MedicationsContextValue = {
     medications,
+    doseLogs,
     preferences,
     loading,
     refreshMedications,
+    refreshDoseLogs,
     addMedication,
     updateMedication,
     deleteMedication,
     setPreferences,
     loadPreferences,
+    logDose,
   };
 
   return (

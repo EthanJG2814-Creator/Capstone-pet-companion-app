@@ -62,7 +62,6 @@ export const MedicationLabelCaptureScreen: React.FC<Props> = ({ navigation }) =>
       rawOcrText: '',
       parsedData,
       editMode: false,
-      existingMedication: undefined,
     });
   };
 

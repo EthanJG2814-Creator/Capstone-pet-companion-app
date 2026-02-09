@@ -15,7 +15,13 @@
       "**/*"
     ],
     "plugins": [
-      ["expo-camera", { "cameraPermission": "Allow $(PRODUCT_NAME) to access your camera to scan prescription labels." }]
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow $(PRODUCT_NAME) to access your camera to scan prescription labels."
+        }
+      ],
+      "expo-build-properties"
     ],
     "ios": {
       "bundleIdentifier": "com.tamagotchi.leaderboard"

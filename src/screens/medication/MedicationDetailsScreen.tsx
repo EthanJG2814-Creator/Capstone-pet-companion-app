@@ -1,20 +1,37 @@
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Alert } from 'react-native';
 import { StackScreenProps } from '@react-navigation/stack';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useMedications } from '../../contexts/MedicationsContext';
-import { SchedulingService } from '../../services/SchedulingService';
+import { useTamagotchiContext } from '../../contexts/TamagotchiContext';
+import { useDoseCelebration } from '../../contexts/DoseCelebrationContext';
+import { SchedulingService, parseFrequencyToTimesPerDay } from '../../services/SchedulingService';
+import { validateDose } from '../../utils/doseValidation';
+import { startOfDay, isSameDay } from 'date-fns';
 import { Button } from '../../components/Button';
 import { useTheme } from '../../contexts/ThemeContext';
 import { COLORS } from '../../utils/constants';
-import type { Medication, MedicationStackParamList } from '../../types';
+import type { MedicationStackParamList } from '../../types';
 
 type Props = StackScreenProps<MedicationStackParamList, 'MedicationDetails'>;
 
 export const MedicationDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
   const { isDark } = useTheme();
-  const { medication } = route.params;
-  const { updateMedication, deleteMedication } = useMedications();
+  const { medicationId } = route.params;
+  const { medications, doseLogs, deleteMedication, logDose } = useMedications();
+  const { addPointsForDose, applyDosePenalty } = useTamagotchiContext();
+  const { showDoseCelebration, showDosePenalty } = useDoseCelebration();
+  const [logging, setLogging] = useState(false);
+  const medication = medications.find((m) => m.id === medicationId);
+
+  if (!medication) {
+    return (
+      <View style={[styles.container, styles.centerContent, isDark && styles.containerDark]}>
+        <Text style={[styles.noMedText, isDark && styles.noMedTextDark]}>Medication not found</Text>
+        <Button title="Go back" onPress={() => navigation.goBack()} style={styles.btn} />
+      </View>
+    );
+  }
 
   const name = medication.drugName ?? 'Medication';
   const strength = medication.strength ?? '';
@@ -26,6 +43,14 @@ export const MedicationDetailsScreen: React.FC<Props> = ({ route, navigation }) 
   const reminderTimes = Array.isArray(medication.reminderTimes) ? medication.reminderTimes : [];
   const nextDose = SchedulingService.getNextDoseTime(medication);
   const rfidTagId = medication.rfidTagId ?? '';
+  const todayNorm = startOfDay(new Date());
+  const dosesPerDay = Math.min(Math.max(parseFrequencyToTimesPerDay(medication.frequency), 1), 6);
+  const takenToday = doseLogs.filter(
+    (log) =>
+      log.medicationId === medication.id &&
+      isSameDay(new Date(log.loggedAt), todayNorm) &&
+      !log.penalized
+  ).length;
 
   const handleDelete = () => {
     Alert.alert(
@@ -51,26 +76,40 @@ export const MedicationDetailsScreen: React.FC<Props> = ({ route, navigation }) 
       rawOcrText: '',
       parsedData: undefined,
       editMode: true,
-      existingMedication: medication,
+      existingMedicationId: medication.id,
     });
   };
 
   const handleSchedule = () => {
     navigation.navigate('MedicationSchedule', {
-      medication: { ...medication, drugName: name, dosage, frequency, strength, instructions },
+      medicationId: medication.id,
       editMode: true,
     });
   };
 
-  const handleConfirm = () => {
-    navigation.navigate('MedicationConfirmation', {
-      medicationId: medication.id,
-      scheduledTime: nextDose || new Date(),
-    });
+  const handleLogDose = async () => {
+    setLogging(true);
+    try {
+      const scheduled = nextDose || new Date();
+      const validation = validateDose(medication, doseLogs, new Date());
+      if (!validation.valid) {
+        await logDose(medication.id, scheduled, { penalized: true });
+        await applyDosePenalty();
+        showDosePenalty(validation.reason === 'not_scheduled' ? 'not_scheduled' : 'overdose');
+        return;
+      }
+      await logDose(medication.id, scheduled);
+      const pointsEarned = await addPointsForDose(1);
+      showDoseCelebration(pointsEarned);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message ?? 'Failed to log dose. Please try again.');
+    } finally {
+      setLogging(false);
+    }
   };
 
   const handleLinkRFID = () => {
-    navigation.navigate('LinkRFID', { medication });
+    navigation.navigate('LinkRFID', { medicationId: medication.id });
   };
 
   const containerStyle = [styles.container, isDark && styles.containerDark];
@@ -100,6 +139,12 @@ export const MedicationDetailsScreen: React.FC<Props> = ({ route, navigation }) 
               ? `Once daily – ${SchedulingService.formatTime(reminderTimes[0] instanceof Date ? reminderTimes[0] : new Date(reminderTimes[0]))} reminder`
               : (frequency || 'Not set')
           }
+          isDark={isDark}
+        />
+        <Row
+          icon="check-circle"
+          label="Today"
+          value={`${takenToday}/${dosesPerDay} doses taken`}
           isDark={isDark}
         />
         {instructions ? <Row icon="info-outline" label="Instructions" value={instructions} isDark={isDark} /> : null}
@@ -136,7 +181,7 @@ export const MedicationDetailsScreen: React.FC<Props> = ({ route, navigation }) 
       <View style={styles.actions}>
         <Button title="Edit medication" onPress={handleEdit} variant="primary" style={styles.btn} />
         <Button title="Set reminders" onPress={handleSchedule} variant="secondary" style={styles.btn} />
-        <Button title="Log dose" onPress={handleConfirm} variant="primary" style={styles.btn} />
+        <Button title="Log dose" onPress={handleLogDose} loading={logging} variant="primary" style={styles.btn} />
         <Button title="Link RFID tag" onPress={handleLinkRFID} variant="secondary" style={styles.btn} />
         <Button title="Delete medication" onPress={handleDelete} variant="danger" style={styles.btn} />
       </View>
@@ -205,4 +250,7 @@ const styles = StyleSheet.create({
   rfidText: { fontSize: 13, color: COLORS.success, marginLeft: 8 },
   actions: { marginTop: 16 },
   btn: { marginBottom: 10 },
+  centerContent: { justifyContent: 'center', alignItems: 'center', padding: 20 },
+  noMedText: { fontSize: 16, color: COLORS.text, marginBottom: 16 },
+  noMedTextDark: { color: COLORS.textDark },
 });

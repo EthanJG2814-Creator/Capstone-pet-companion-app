@@ -5,6 +5,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useAuth } from '../hooks/useAuth';
 import { TamagotchiProvider, useTamagotchiContext } from '../contexts/TamagotchiContext';
 import { MedicationsProvider } from '../contexts/MedicationsContext';
+import { DoseCelebrationProvider } from '../contexts/DoseCelebrationContext';
 import { AuthScreen } from '../screens/AuthScreen';
 import { HomeScreen } from '../screens/HomeScreen';
 import { LeaderboardScreen } from '../screens/LeaderboardScreen';
@@ -12,6 +13,7 @@ import { SettingsScreen } from '../screens/SettingsScreen';
 import { PetCreationScreen } from '../screens/PetCreationScreen';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { CustomTabBar } from '../components/CustomTabBar';
+import { MedicationStreakSync } from '../components/MedicationStreakSync';
 import { TabScreenWithAnimation } from '../components/TabScreenWithAnimation';
 import { COLORS } from '../utils/constants';
 import {
@@ -136,7 +138,9 @@ function ScheduleStackNavigator() {
 
 const MainTabs: React.FC = () => {
   return (
-    <Tab.Navigator
+    <>
+      <MedicationStreakSync />
+      <Tab.Navigator
       tabBar={(props) => <CustomTabBar {...props} />}
       screenOptions={{
         headerShown: false,
@@ -159,6 +163,7 @@ const MainTabs: React.FC = () => {
         options={{ tabBarLabel: 'Schedule' }}
       />
     </Tab.Navigator>
+    </>
   );
 };
 
@@ -185,7 +190,13 @@ const AuthenticatedStack: React.FC = () => {
           <RootStack.Screen
             name="Leaderboard"
             component={LeaderboardScreen}
-            options={{ headerShown: true, title: 'Leaderboard', headerStyle: { backgroundColor: COLORS.primary }, headerTintColor: '#fff' }}
+            options={{
+              headerShown: true,
+              title: 'Leaderboard',
+              headerBackTitle: 'Back',
+              headerStyle: { backgroundColor: COLORS.primary },
+              headerTintColor: '#fff',
+            }}
           />
           <RootStack.Screen
             name="EditProfileScreen"
@@ -224,7 +235,9 @@ export const AppNavigator: React.FC = () => {
       ) : (
         <TamagotchiProvider userId={user.id}>
           <MedicationsProvider userId={user.id}>
-            <AuthenticatedStack />
+            <DoseCelebrationProvider>
+              <AuthenticatedStack />
+            </DoseCelebrationProvider>
           </MedicationsProvider>
         </TamagotchiProvider>
       )}
